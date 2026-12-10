@@ -47,7 +47,8 @@ flashbar bei Offset 0.
 
 Jede ausgelieferte Version hat einen Tag `v<version>`; das zugehoerige
 [GitHub-Release](https://github.com/tostmann/USBSerial32/releases) traegt
-dieselben vier Images, die die Web-Installer ausliefern, samt SHA-256.
+die Images dieser Version, die die Web-Installer ausliefern, samt SHA-256.
+v1.0.9 betrifft nur den TUL; fuer den EUL ist v1.0.8 aktuell.
 
 **Nicht `build.sh` nehmen.** Es zaehlt `build_number.txt` vor dem Bauen hoch;
 ein Nachbau am Tag `v1.0.8` meldet sich dann als 1.0.9. Stattdessen `idf.py`
@@ -64,7 +65,7 @@ idf.py -B build/tul_c3 merge-bin -o tul-c3.factory.bin
 
 `-DBW_PRODUCT` muss schon bei `set-target` mit, sonst bricht das Configure ab.
 
-ESP-IDF fuer v1.0.8: Master-Snapshot `v6.1-dev-6443-g8bf9c476cfa`
+ESP-IDF fuer v1.0.8 und v1.0.9: Master-Snapshot `v6.1-dev-6443-g8bf9c476cfa`
 (espressif/esp-idf@8bf9c476cfa9b9cbf94189057f64fd0fe59e93d4), ohne lokale
 Aenderungen; `install.sh` dieses Checkouts holt den passenden Compiler. Das
 Projekt zieht keine Komponenten aus der Component Registry, der Tag ist also

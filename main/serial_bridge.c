@@ -37,6 +37,21 @@
 #define BW_BUFSIZE        1024
 #define BW_UART_BUFSIZE   (BW_BUFSIZE * 2)
 
+// TUL: empfangene Bytes sofort an USB geben, nicht erst nach einer Ruhepause.
+// Treiber, die den Empfang selbst quittieren (eibd tpuarts, knxd tpuart),
+// schicken U_Ackn.req nach Oktett 6 eines Rahmens; das Datenblatt des NCN5130
+// zeigt es vor dem letzten Oktett (Fig. 50-53), eine Frist nennt es nicht.
+// Bis 1.0.8 sah der Host einen Rahmen erst nach dessen Ende.  Gemessen wurden
+// dann Wiederholungen der Rahmen an den Host und Bestaetigungen fuer den
+// jeweils folgenden Rahmen, auch an eine Adresse, die niemand bedient.  Der
+// NCN liefert ohnehin nur im Bustakt (gemessen ~1,35 ms je Zeichen), also
+// hoechstens etwa 740 USB-Pakete pro Sekunde.  Der EUL bleibt unveraendert.
+#if defined(BUSWARE_TUL)
+#define BW_FORWARD_AT_ONCE 1
+#else
+#define BW_FORWARD_AT_ONCE 0
+#endif
+
 // Anfangs schnell fragen (der Baustein laeuft meist nur Millisekunden hinterher),
 // danach geduldig -- da wartet man auf eine Busspannung, die Minuten spaeter
 // kommen kann.
@@ -128,8 +143,22 @@ static void uart_to_usb(void *arg)
     uint8_t *buf = malloc(BW_BUFSIZE);
     if (!buf) vTaskDelete(NULL);
     while (1) {
+#if BW_FORWARD_AT_ONCE
+        // Auf das erste Byte warten, dann nur mitnehmen, was schon da ist.
+        int n = uart_read_bytes(BW_UART_PORT, buf, 1, pdMS_TO_TICKS(20));
+        if (n <= 0) continue;
+        size_t more = 0;
+        if (uart_get_buffered_data_len(BW_UART_PORT, &more) == ESP_OK && more > 0) {
+            if (more > BW_BUFSIZE - 1) more = BW_BUFSIZE - 1;
+            int m = uart_read_bytes(BW_UART_PORT, buf + 1, more, 0);
+            if (m > 0) n += m;
+        }
+#else
+        // Bisheriges Verhalten: uart_read_bytes kehrt erst nach einer
+        // Ruhepause (oder bei vollem Puffer) zurueck.
         int n = uart_read_bytes(BW_UART_PORT, buf, BW_BUFSIZE, pdMS_TO_TICKS(20));
         if (n <= 0) continue;
+#endif
 
         // Solange der Test laeuft, kommt die Antwort hier an -- nur dieser Task
         // liest die UART.  Weitergereicht wird sie trotzdem: verschlucken waere
@@ -199,6 +228,13 @@ void app_main(void)
     uart_set_pin(BW_UART_PORT, BW_TX, BW_RX,
                  UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
     bw_probe_init();
+#if BW_FORWARD_AT_ONCE
+    // RX-Interrupt je Byte (FIFO-Schwelle 1, Timeout 1 Symbol).  Mit den
+    // Vorgaben des Treibers (120 Bytes oder 10 Symbole Ruhe) kaeme ein Rahmen
+    // erst nach seinem Ende aus dem FIFO.
+    uart_set_rx_full_threshold(BW_UART_PORT, 1);
+    uart_set_rx_timeout(BW_UART_PORT, 1);
+#endif
 
     usb_serial_jtag_driver_config_t usb = {
         .rx_buffer_size = BW_UART_BUFSIZE,
